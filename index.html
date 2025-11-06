@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>시간표 작성하기 게임 • Timetable Game</title>
+  <style>
+    :root{--bg:#f7f8fb;--card:#ffffff;--text:#0f172a;--muted:#64748b;--line:#e2e8f0;--accent:#2563eb;--accent-2:#f1f5f9}
+    *{box-sizing:border-box} body{margin:0;background:linear-gradient(135deg,#f8fafc,#eef2f7);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Apple SD Gothic Neo,Noto Sans KR,sans-serif}
+    .container{max-width:1100px;margin:0 auto;padding:24px}
+    h1{margin:0 0 4px;font-size:28px} .sub{color:var(--muted);margin:0 0 16px}
+    .grid{display:grid;gap:16px} @media(min-width:960px){.grid{grid-template-columns:1fr 1fr}}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 16px rgba(15,23,42,.06)}
+    .card-h{padding:14px 16px;border-bottom:1px solid var(--line);font-weight:700}
+    .card-c{padding:16px}
+    table{width:100%;border-collapse:separate;border-spacing:0 8px}
+    th,td{text-align:left} th{font-size:12px;color:var(--muted);font-weight:600}
+    td .cell{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+    .time{font-weight:600;color:#1f2937;font-size:14px;padding-right:8px;width:84px}
+    .row{height:42px}
+    select{width:100%;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:14px}
+    .btn{appearance:none;border:1px solid var(--line);background:#fff;padding:8px 12px;border-radius:12px;cursor:pointer;font-weight:600}
+    .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .actions{display:flex;gap:8px}
+    .hint{color:var(--muted);font-size:12px}
+    .pill{display:inline-block;background:var(--accent-2);border:1px solid var(--line);padding:8px 12px;border-radius:14px;font-weight:600}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>시간표 작성하기 게임 • Timetable Game</h1>
+      <p class="sub">영어 표현 연습과 과목 시간표 만들기</p>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT -->
+      <div class="stack">
+        <section class="card">
+          <div class="card-h">게임 제목 & 영어 표현</div>
+          <div class="card-c">
+            <div class="pill">A: What time is it?</div>
+            <div class="pill" style="margin-left:8px">B: It’s (time).</div>
+            <div class="pill" style="margin-left:8px">A: It’s time for (subject).</div>
+            <p class="hint" style="margin-top:8px">아래 표에 나의 시간표를 입력해 보세요.</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h">B의 시간표 입력</div>
+          <div class="card-c">
+            <table id="myTable"></table>
+            <div class="actions" style="margin-top:10px">
+              <button id="btnClearMy" class="btn">초기화</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT -->
+      <div class="stack">
+        <section class="card">
+          <div class="card-h" style="display:flex;align-items:center;justify-content:space-between">
+            <span>A의 시간표 (무작위)</span>
+            <div class="actions">
+              <button id="btnDraw" class="btn primary">뽑기</button>
+              <button id="btnClearDraw" class="btn">지우기</button>
+            </div>
+          </div>
+          <div class="card-c">
+            <table id="drawTable"></table>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h">대화 예시 가이드</div>
+          <div class="card-c">
+            <div>A: What time is it?</div>
+            <div>B: It’s <strong>(예: 09:00)</strong>.</div>
+            <div>A: It’s time for <strong>(예: English)</strong>.</div>
+            <p class="hint" style="margin-top:6px">* 오른쪽 표를 보며 임의 과목을 확인하고, 왼쪽 표로 나만의 시간표를 만드세요.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <footer style="margin-top:18px" class="hint">Subjects: Korean · Math · Science · English · Music · Art · P.E</footer>
+  </div>
+
+  <script>
+    // ===== Data =====
+    const SUBJECTS = ["Korean","Math","Science","English","Music","Art","P.E"];
+    const TIMES = ["09:00","09:50","10:40","11:30","01:20","02:00"]; // 그대로 사용
+
+    // ===== State =====
+    let myTable = Array(TIMES.length).fill("");
+    let drawTable = Array(TIMES.length).fill("");
+    let lockLeft = 0; // seconds
+    let lockTimer = null;
+
+    // ===== Helpers =====
+    function shuffle(arr){ const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+    function buildTable(tableEl, editable){
+      const thead = `<thead><tr><th style="width:84px">시간</th><th>과목</th></tr></thead>`;
+      const rows = TIMES.map((t, i)=>{
+        const leftCell = `<td class="time">${t}</td>`;
+        if(editable){
+          const options = ["<option value=\"\">과목 선택</option>", ...SUBJECTS.map(s=>`<option value="${s}">${s}</option>`)].join("");
+          const rightCell = `<td><select data-row="${i}">${options}</select></td>`;
+          return `<tr class="row">${leftCell}${rightCell}</tr>`;
+        }
+        const val = drawTable[i] || '<span class="hint">뽑기를 눌러 과목을 채워보세요</span>';
+        const rightCell = `<td><div class="cell">${val}</div></td>`;
+        return `<tr class="row">${leftCell}${rightCell}</tr>`;
+      }).join("");
+      tableEl.innerHTML = thead + `<tbody>${rows}</tbody>`;
+
+      if(editable){
+        tableEl.querySelectorAll('select').forEach(sel=>{
+          const idx = Number(sel.dataset.row);
+          sel.value = myTable[idx] || "";
+          sel.addEventListener('change', e=>{
+            myTable[idx] = e.target.value;
+          });
+        });
+      }
+    }
+
+    function refreshUI(){
+      buildTable(document.getElementById('myTable'), true);
+      buildTable(document.getElementById('drawTable'), false);
+      updateDrawButton();
+    }
+
+    function updateDrawButton(){
+      const btn = document.getElementById('btnDraw');
+      if(lockLeft>0){ btn.disabled = true; btn.textContent = `대기중 (${lockLeft}s)`; }
+      else { btn.disabled = false; btn.textContent = '뽑기'; }
+    }
+
+    function startCooldown(seconds=5){
+      lockLeft = seconds; updateDrawButton();
+      if(lockTimer) clearInterval(lockTimer);
+      lockTimer = setInterval(()=>{
+        lockLeft--; updateDrawButton();
+        if(lockLeft<=0){ clearInterval(lockTimer); lockTimer=null; }
+      },1000);
+    }
+
+    // ===== Actions =====
+    function drawRandom(){
+      if(lockLeft>0) return;
+      const rand = shuffle(SUBJECTS).slice(0, TIMES.length);
+      drawTable = rand; refreshUI(); startCooldown(5);
+    }
+
+    function clearMy(){ myTable = Array(TIMES.length).fill(""); refreshUI(); }
+    function clearDraw(){ drawTable = Array(TIMES.length).fill(""); refreshUI(); }
+
+    // ===== Events =====
+    document.getElementById('btnDraw').addEventListener('click', drawRandom);
+    document.getElementById('btnClearMy').addEventListener('click', clearMy);
+    document.getElementById('btnClearDraw').addEventListener('click', clearDraw);
+
+    // First render
+    refreshUI();
+  </script>
+</body>
+</html>
